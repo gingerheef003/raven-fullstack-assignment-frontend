@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useDocumentStore } from '../stores/documentStore';
 import { SearchPanel } from './SearchPanel';
 import { TableOfContents } from './TableOfContents';
+import { AdvancedFeatures } from './AdvancedFeatures';
+import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { exportDocument, getSupportedFormats } from '../utils/exportUtils';
 
 export const Toolbar: React.FC = () => {
@@ -22,6 +24,7 @@ export const Toolbar: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isTocOpen, setIsTocOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState('markdown');
   const [includeMetadata, setIncludeMetadata] = useState(true);
 
@@ -146,6 +149,31 @@ export const Toolbar: React.FC = () => {
                 Search
               </span>
             </button>
+
+            {/* Document Statistics */}
+            <button
+              onClick={() => setIsStatsOpen(!isStatsOpen)}
+              className="flex items-center space-x-1 px-3 py-1.5 rounded border transition-colors hover:bg-gray-50"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                padding: '6px 12px',
+                borderRadius: '6px',
+                border: '1px solid #d1d5db',
+                transition: 'all 0.2s'
+              }}
+            >
+              <span className="text-sm">📊</span>
+              <span 
+                className="text-sm font-medium"
+                style={{ fontSize: '14px', fontWeight: '500' }}
+              >
+                Stats
+              </span>
+            </button>
+
+            {/* Keyboard Shortcuts */}
+            <KeyboardShortcuts />
 
             {/* Undo/Redo */}
             <button
@@ -304,6 +332,68 @@ export const Toolbar: React.FC = () => {
 
       {/* Table of Contents Panel */}
       <TableOfContents isOpen={isTocOpen} onClose={() => setIsTocOpen(false)} />
+
+      {/* Document Statistics Modal */}
+      {isStatsOpen && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
+          <div 
+            className="bg-white rounded-lg shadow-xl w-full max-w-2xl mx-4"
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '12px',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+              width: '100%',
+              maxWidth: '672px',
+              margin: '0 16px'
+            }}
+          >
+            <div 
+              className="flex items-center justify-between p-4 border-b border-gray-200"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '16px',
+                borderBottom: '1px solid #e5e7eb'
+              }}
+            >
+              <h3 
+                className="text-lg font-semibold text-gray-900"
+                style={{ fontSize: '18px', fontWeight: '600', color: '#111827' }}
+              >
+                Document Statistics
+              </h3>
+              <button
+                onClick={() => setIsStatsOpen(false)}
+                className="text-gray-400 hover:text-gray-600"
+                style={{ color: '#9ca3af' }}
+              >
+                <span className="text-xl">×</span>
+              </button>
+            </div>
+            <div 
+              className="p-4"
+              style={{ padding: '16px' }}
+            >
+              <AdvancedFeatures />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Export Modal */}
       {isExportOpen && (

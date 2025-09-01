@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { tomorrow } from 'react-syntax-highlighter/dist/esm/styles/prism';
@@ -9,11 +9,12 @@ interface MarkdownViewerProps {
   className?: string;
 }
 
-export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ className = '' }) => {
+export const MarkdownViewer: React.FC<MarkdownViewerProps> = React.memo(({ className = '' }) => {
   const { content, setSelection } = useDocumentStore();
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const handleSelectionChange = () => {
+  // Debounced selection handler to reduce performance impact
+  const handleSelectionChange = useCallback(() => {
     const selection = window.getSelection();
     if (selection && selection.toString().trim()) {
       const selectedText = selection.toString();
@@ -31,17 +32,25 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ className = '' }
     } else {
       setSelection(null);
     }
-  };
+  }, [content, setSelection]);
 
   useEffect(() => {
-    document.addEventListener('selectionchange', handleSelectionChange);
-    return () => {
-      document.removeEventListener('selectionchange', handleSelectionChange);
+    // Throttle selection change events
+    let timeoutId: NodeJS.Timeout;
+    const throttledHandler = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(handleSelectionChange, 100);
     };
-  }, [content]);
 
-  // Custom components for ReactMarkdown
-  const components = {
+    document.addEventListener('selectionchange', throttledHandler);
+    return () => {
+      document.removeEventListener('selectionchange', throttledHandler);
+      clearTimeout(timeoutId);
+    };
+  }, [handleSelectionChange]);
+
+  // Memoize components to prevent unnecessary re-renders
+  const components = useMemo(() => ({
     h1: ({ children, ...props }: any) => (
       <h1 
         {...props} 
@@ -141,12 +150,12 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ className = '' }
           {children}
         </code>
       ) : (
-                 <SyntaxHighlighter
-           style={tomorrow}
-           language={match[1]}
-           PreTag="div"
-           className="rounded-lg overflow-hidden"
-         >
+        <SyntaxHighlighter
+          style={tomorrow}
+          language={match[1]}
+          PreTag="div"
+          className="rounded-lg overflow-hidden"
+        >
           {String(children).replace(/\n$/, '')}
         </SyntaxHighlighter>
       );
@@ -297,7 +306,7 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ className = '' }
         style={{ borderColor: '#d1d5db', margin: '32px 0' }}
       />
     ),
-  };
+  }), []);
 
   return (
     <div
@@ -339,25 +348,27 @@ export const MarkdownViewer: React.FC<MarkdownViewerProps> = ({ className = '' }
         </div>
       </div>
 
-             <style>{`
-         .highlight-search-result {
-           background-color: #fef3c7 !important;
-           border: 2px solid #f59e0b !important;
-           border-radius: 4px;
-           animation: highlight-pulse 2s ease-in-out;
-         }
+      <style>{`
+        .highlight-search-result {
+          background-color: #fef3c7 !important;
+          border: 2px solid #f59e0b !important;
+          border-radius: 4px;
+          animation: highlight-pulse 2s ease-in-out;
+        }
 
-         @keyframes highlight-pulse {
-           0%, 100% {
-             background-color: #fef3c7;
-             border-color: #f59e0b;
-           }
-           50% {
-             background-color: #fde68a;
-             border-color: #d97706;
-           }
-         }
-       `}</style>
+        @keyframes highlight-pulse {
+          0%, 100% {
+            background-color: #fef3c7;
+            border-color: #f59e0b;
+          }
+          50% {
+            background-color: #fde68a;
+            border-color: #d97706;
+          }
+        }
+      `}</style>
     </div>
   );
-};
+});
+
+MarkdownViewer.displayName = 'MarkdownViewer';

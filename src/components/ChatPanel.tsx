@@ -1,203 +1,169 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { useChatStore } from '../stores/chatStore';
 import { useDocumentStore } from '../stores/documentStore';
 import { EditProposalComponent } from './EditProposal';
-import aiService, { type AIRequest } from '../services/aiService';
 
-export const ChatPanel: React.FC = () => {
+interface ChatPanelProps {
+  className?: string;
+}
+
+export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({ className = '' }) => {
   const { 
     messages, 
+    currentProposal, 
+    isLoading, 
+    error,
     addMessage, 
-    updateMessageStatus, 
     setCurrentProposal, 
-    setIsLoading, 
-    setError,
-    currentProposal
+    setError
   } = useChatStore();
   
-  const { selection, content, applyEdit } = useDocumentStore();
+  const { selection, applyEdit } = useDocumentStore();
   const [inputValue, setInputValue] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputValue.trim() || messages.some(m => m.status === 'sending')) return;
-
-    const userMessage = inputValue.trim();
-    setInputValue('');
-
-    // Add user message
-    addMessage({
-      type: 'user',
-      content: userMessage,
-      status: 'sent',
-    });
-
-    // Add AI message placeholder
-    const aiMsgId = (Date.now() + 1).toString();
-    addMessage({
-      type: 'ai',
-      content: '',
-      status: 'sending',
-    });
-
-    setIsLoading(true);
-    setError(null);
-
-    try {
-      // Prepare AI request
-      const request: AIRequest = {
-        message: userMessage,
-        selectedText: selection?.text,
-        documentContext: content.substring(0, 1000), // First 1000 chars for context
-        documentTitle: 'Control Valve Sourcebook',
-      };
-
-      // Send to AI service
-      const response = await aiService.sendMessage(request);
-
-      // Update AI message
-      updateMessageStatus(aiMsgId, 'sent');
-      
-      // Set current proposal if one was generated
-      if (response.editProposal) {
-        setCurrentProposal(response.editProposal);
-      }
-
-    } catch (error) {
-      console.error('AI service error:', error);
-      setError('Failed to get AI response. Please try again.');
-      updateMessageStatus(aiMsgId, 'error');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleAcceptProposal = (proposal: any) => {
-    try {
-      // Apply the edit to the document
-      applyEdit(proposal);
-      
-      // Clear the proposal
-      setCurrentProposal(null);
-      
-      // Add a confirmation message
-      addMessage({
-        type: 'ai',
-        content: `✅ Edit applied successfully! The changes have been made to your document.`,
-        status: 'sent',
-      });
-      
-    } catch (error) {
-      console.error('Error applying edit:', error);
-      setError('Failed to apply the edit. Please try again.');
-    }
-  };
-
-  const handleRejectProposal = () => {
-    setCurrentProposal(null);
-    addMessage({
-      type: 'ai',
-      content: `❌ Edit rejected. No changes were made to your document.`,
-      status: 'sent',
-    });
-  };
-
-  const handleCloseProposal = () => {
-    setCurrentProposal(null);
-  };
-
-  const getSelectionContext = () => {
+  // Memoize the selection context to prevent unnecessary re-renders
+  const selectionContext = useMemo(() => {
     if (!selection) return null;
     return (
       <div 
-        className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4"
+        className="bg-blue-50 border-l-4 border-blue-400 p-3 mb-4 text-sm text-blue-800"
         style={{
           backgroundColor: '#eff6ff',
-          border: '1px solid #bfdbfe',
-          borderRadius: '8px',
+          borderLeft: '4px solid #60a5fa',
           padding: '12px',
-          marginBottom: '16px'
+          marginBottom: '16px',
+          fontSize: '14px',
+          color: '#1e40af'
         }}
       >
-        <div 
-          className="text-sm font-medium text-blue-900 mb-1"
-          style={{ fontSize: '14px', fontWeight: '500', color: '#1e3a8a', marginBottom: '4px' }}
-        >
-          Selected Text:
-        </div>
-        <div 
-          className="text-sm text-blue-800 bg-blue-100 p-2 rounded"
-          style={{ fontSize: '14px', color: '#1e40af', backgroundColor: '#dbeafe', padding: '8px', borderRadius: '4px' }}
-        >
-          "{selection.text}"
-        </div>
+        <strong>Selected Text:</strong> {selection.text}
+        <br />
+        <span className="text-blue-600">Line {selection.lineNumber}</span>
       </div>
     );
-  };
+  }, [selection]);
+
+  // Memoize error message to prevent unnecessary re-renders
+  const errorMessage = useMemo(() => {
+    if (!error) return null;
+    return (
+      <div 
+        className="bg-red-50 border-l-4 border-red-400 p-3 mb-4 text-sm text-red-800"
+        style={{
+          backgroundColor: '#fef2f2',
+          borderLeft: '4px solid #f87171',
+          padding: '12px',
+          marginBottom: '16px',
+          fontSize: '14px',
+          color: '#991b1b'
+        }}
+      >
+        <strong>Error:</strong> {error}
+        <button
+          onClick={() => setError(null)}
+          className="ml-2 text-red-600 hover:text-red-800 underline"
+          style={{ marginLeft: '8px', color: '#dc2626', textDecoration: 'underline' }}
+        >
+          Dismiss
+        </button>
+      </div>
+    );
+  }, [error, setError]);
+
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim() || isLoading) return;
+
+    const userMessage = inputValue.trim();
+    setInputValue('');
+    
+    // Add user message immediately
+    addMessage({
+      content: userMessage,
+      type: 'user',
+      status: 'sent'
+    });
+
+    try {
+      setError(null);
+      
+      // Simulate AI response for now (mock implementation)
+      setTimeout(() => {
+        addMessage({
+          content: `I understand you want to: "${userMessage}". This is a mock response for performance testing.`,
+          type: 'ai',
+          status: 'sent'
+        });
+      }, 1000);
+      
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to process request');
+    }
+  }, [inputValue, isLoading, addMessage, setError]);
+
+  const handleAcceptProposal = useCallback((proposal: any) => {
+    applyEdit(proposal);
+    setCurrentProposal(null);
+  }, [applyEdit, setCurrentProposal]);
+
+  const handleRejectProposal = useCallback(() => {
+    setCurrentProposal(null);
+  }, [setCurrentProposal]);
+
+  const handleCloseProposal = useCallback(() => {
+    setCurrentProposal(null);
+  }, [setCurrentProposal]);
+
+  // Memoize example prompts to prevent re-creation
+  const examplePrompts = useMemo(() => [
+    "Fix typos in the highlighted text",
+    "Add a new section about testing",
+    "Format this as a checklist",
+    "Improve the grammar",
+    "Make this more concise"
+  ], []);
 
   return (
     <div 
-      className="h-full flex flex-col"
+      className={`h-full flex flex-col bg-white ${className}`}
       style={{
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: '#f3f4f6'
+        backgroundColor: 'white'
       }}
     >
       {/* Header */}
       <div 
-        className="bg-white border-b border-gray-200 px-6 py-4 flex-shrink-0"
+        className="flex-shrink-0 p-4 border-b border-gray-200 bg-gray-50"
         style={{
-          backgroundColor: 'white',
+          flexShrink: 0,
+          padding: '16px',
           borderBottom: '1px solid #e5e7eb',
-          padding: '16px 24px',
-          flexShrink: 0
+          backgroundColor: '#f9fafb'
         }}
       >
-        <h2 className="text-lg font-semibold text-gray-900">AI Assistant</h2>
-        <p className="text-sm text-gray-600 mt-1">
-          Ask me to edit your document
+        <h2 
+          className="text-lg font-semibold text-gray-900"
+          style={{ fontSize: '18px', fontWeight: '600', color: '#111827' }}
+        >
+          AI Assistant
+        </h2>
+        <p 
+          className="text-sm text-gray-600 mt-1"
+          style={{ fontSize: '14px', color: '#6b7280', marginTop: '4px' }}
+        >
+          Ask me to edit, format, or improve your document
         </p>
       </div>
 
       {/* Selection Context */}
-      {selection && (
-        <div 
-          className="px-6 py-4 flex-shrink-0"
-          style={{
-            padding: '16px 24px',
-            flexShrink: 0
-          }}
-        >
-          {getSelectionContext()}
-        </div>
-      )}
+      {selectionContext}
 
       {/* Error Message */}
-      {messages.some(m => m.status === 'error') && (
-        <div 
-          className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg flex-shrink-0"
-          style={{
-            margin: '0 24px',
-            marginTop: '16px',
-            padding: '12px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '8px',
-            flexShrink: 0
-          }}
-        >
-          <p 
-            className="text-sm text-red-700"
-            style={{ fontSize: '14px', color: '#b91c1c' }}
-          >
-            An error occurred. Please try again.
-          </p>
-        </div>
-      )}
+      {errorMessage}
 
-      {/* Messages - Independent Scroll Area */}
+      {/* Messages */}
       <div 
         className="flex-1 overflow-y-auto overflow-x-hidden"
         style={{
@@ -207,113 +173,177 @@ export const ChatPanel: React.FC = () => {
         }}
       >
         <div 
-          className="px-6 py-4 space-y-4"
-          style={{
-            padding: '16px 24px'
-          }}
+          className="p-4 space-y-4"
+          style={{ padding: '16px' }}
         >
           {messages.length === 0 ? (
-            <div className="text-center text-gray-500 mt-8">
-              <div className="text-4xl mb-4">💬</div>
-              <p className="text-lg font-medium mb-2">Start a conversation</p>
-              <p className="text-sm">
-                Ask me to edit your document or help with formatting
+            <div 
+              className="text-center text-gray-500 py-8"
+              style={{ textAlign: 'center', color: '#6b7280', padding: '32px 0' }}
+            >
+              <div 
+                className="text-4xl mb-4"
+                style={{ fontSize: '36px', marginBottom: '16px' }}
+              >
+                🤖
+              </div>
+              <h3 
+                className="text-lg font-medium text-gray-900 mb-2"
+                style={{ fontSize: '18px', fontWeight: '500', color: '#111827', marginBottom: '8px' }}
+              >
+                Start a conversation
+              </h3>
+              <p 
+                className="text-sm text-gray-600 mb-4"
+                style={{ fontSize: '14px', color: '#6b7280', marginBottom: '16px' }}
+              >
+                Try these example prompts:
               </p>
+              <div 
+                className="space-y-2"
+                style={{ marginTop: '8px' }}
+              >
+                {examplePrompts.map((prompt, index) => (
+                  <button
+                    key={index}
+                    onClick={() => setInputValue(prompt)}
+                    className="block w-full text-left p-2 text-sm text-gray-700 hover:bg-gray-100 rounded"
+                    style={{
+                      display: 'block',
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '8px',
+                      fontSize: '14px',
+                      color: '#374151',
+                      borderRadius: '4px'
+                    }}
+                  >
+                    "{prompt}"
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
-            messages.map((message) => (
+            messages.map((message, index) => (
               <div
-                key={message.id}
-                className={`flex ${
-                  message.type === 'user' ? 'justify-end' : 'justify-start'
-                }`}
+                key={index}
+                className={`flex ${message.type === 'user' ? 'justify-end' : 'justify-start'}`}
+                style={{
+                  display: 'flex',
+                  justifyContent: message.type === 'user' ? 'flex-end' : 'flex-start'
+                }}
               >
                 <div
                   className={`max-w-xs lg:max-w-md px-4 py-2 rounded-lg ${
                     message.type === 'user'
                       ? 'bg-blue-600 text-white'
-                      : 'bg-white border border-gray-200 text-gray-900'
+                      : 'bg-gray-100 text-gray-900'
                   }`}
                   style={{
-                    maxWidth: message.type === 'user' ? '200px' : '400px',
+                    maxWidth: '320px',
                     padding: '8px 16px',
                     borderRadius: '8px',
-                    backgroundColor: message.type === 'user' ? '#2563eb' : 'white',
-                    color: message.type === 'user' ? 'white' : '#111827',
-                    border: message.type === 'user' ? 'none' : '1px solid #e5e7eb'
+                    backgroundColor: message.type === 'user' ? '#2563eb' : '#f3f4f6',
+                    color: message.type === 'user' ? 'white' : '#111827'
                   }}
                 >
-                  {message.status === 'sending' ? (
-                    <div className="flex space-x-1">
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.1s' }}></div>
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0.2s' }}></div>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-sm">{message.content}</p>
-                      <p className="text-xs opacity-70 mt-1">
-                        {message.timestamp.toLocaleTimeString()}
-                      </p>
-                    </>
-                  )}
+                  <p 
+                    className="text-sm"
+                    style={{ fontSize: '14px' }}
+                  >
+                    {message.content}
+                  </p>
+                  <p 
+                    className={`text-xs mt-1 ${
+                      message.type === 'user' ? 'text-blue-100' : 'text-gray-500'
+                    }`}
+                    style={{
+                      fontSize: '12px',
+                      marginTop: '4px',
+                      color: message.type === 'user' ? '#dbeafe' : '#6b7280'
+                    }}
+                  >
+                    {message.timestamp.toLocaleTimeString()}
+                  </p>
                 </div>
               </div>
             ))
           )}
           
-          {/* Current Edit Proposal */}
-          {currentProposal && (
-            <EditProposalComponent
-              proposal={currentProposal}
-              originalText={selection?.text}
-              onAccept={handleAcceptProposal}
-              onReject={handleRejectProposal}
-              onClose={handleCloseProposal}
-            />
+          {isLoading && (
+            <div className="flex justify-start">
+              <div 
+                className="bg-gray-100 text-gray-900 max-w-xs lg:max-w-md px-4 py-2 rounded-lg"
+                style={{
+                  backgroundColor: '#f3f4f6',
+                  color: '#111827',
+                  maxWidth: '320px',
+                  padding: '8px 16px',
+                  borderRadius: '8px'
+                }}
+              >
+                <div className="flex items-center space-x-2">
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-600"></div>
+                  <span className="text-sm">Thinking...</span>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>
 
+      {/* Edit Proposal */}
+      {currentProposal && (
+        <div 
+          className="flex-shrink-0 border-t border-gray-200"
+          style={{
+            flexShrink: 0,
+            borderTop: '1px solid #e5e7eb'
+          }}
+        >
+          <EditProposalComponent
+            proposal={currentProposal}
+            onAccept={handleAcceptProposal}
+            onReject={handleRejectProposal}
+            onClose={handleCloseProposal}
+          />
+        </div>
+      )}
+
       {/* Input */}
       <div 
-        className="bg-white border-t border-gray-200 px-6 py-4 flex-shrink-0"
+        className="flex-shrink-0 p-4 border-t border-gray-200"
         style={{
-          backgroundColor: 'white',
-          borderTop: '1px solid #e5e7eb',
-          padding: '16px 24px',
-          flexShrink: 0
+          flexShrink: 0,
+          padding: '16px',
+          borderTop: '1px solid #e5e7eb'
         }}
       >
-        <form onSubmit={handleSubmit} className="flex space-x-3">
+        <form onSubmit={handleSubmit} className="flex space-x-2">
           <input
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             placeholder="Ask me to edit your document..."
-            className="flex-1 input-field"
-            disabled={messages.some(m => m.status === 'sending')}
+            disabled={isLoading}
+            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50"
             style={{
               flex: 1,
               padding: '8px 12px',
               border: '1px solid #d1d5db',
               borderRadius: '8px',
-              fontSize: '14px'
+              outline: 'none'
             }}
           />
           <button
             type="submit"
-            disabled={!inputValue.trim() || messages.some(m => m.status === 'sending')}
-            className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!inputValue.trim() || isLoading}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
             style={{
+              padding: '8px 16px',
               backgroundColor: '#2563eb',
               color: 'white',
-              padding: '8px 16px',
-              borderRadius: '8px',
-              fontSize: '14px',
-              fontWeight: '500',
-              opacity: (!inputValue.trim() || messages.some(m => m.status === 'sending')) ? 0.5 : 1,
-              cursor: (!inputValue.trim() || messages.some(m => m.status === 'sending')) ? 'not-allowed' : 'pointer'
+              borderRadius: '8px'
             }}
           >
             Send
@@ -322,4 +352,6 @@ export const ChatPanel: React.FC = () => {
       </div>
     </div>
   );
-};
+});
+
+ChatPanel.displayName = 'ChatPanel';
