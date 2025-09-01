@@ -7,9 +7,10 @@ export interface DocumentContent {
 }
 
 export interface TextSelection {
+  text: string;
   start: number;
   end: number;
-  text: string;
+  lineNumber: number;
 }
 
 // Chat and messaging types
